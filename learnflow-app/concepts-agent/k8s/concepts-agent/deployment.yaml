@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: concepts-agent
+  labels:
+    app: concepts-agent
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8001
+    targetPort: 8001
+    name: http
+  selector:
+    app: concepts-agent
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: concepts-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: concepts-agent
+  template:
+    metadata:
+      labels:
+        app: concepts-agent
+    spec:
+      containers:
+      - name: concepts-agent
+        image: concepts-agent:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8001
+        env:
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: "kafka:9092"
+        - name: POSTGRES_HOST
+          value: "postgres"
+        - name: POSTGRES_PORT
+          value: "5432"
+        - name: POSTGRES_DB
+          value: "learnflow"
+        - name: POSTGRES_USER
+          value: "learnflow"
+        - name: POSTGRES_PASSWORD
+          value: "learnflow123"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 5
+          periodSeconds: 5

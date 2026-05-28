@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: docs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: learnflow-docs
+  namespace: docs
+  labels:
+    app: learnflow-docs
+spec:
+  type: NodePort
+  ports:
+  - port: 80
+    targetPort: 80
+    nodePort: 30001
+    name: http
+  selector:
+    app: learnflow-docs
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: learnflow-docs
+  namespace: docs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: learnflow-docs
+  template:
+    metadata:
+      labels:
+        app: learnflow-docs
+    spec:
+      containers:
+      - name: learnflow-docs
+        image: learnflow-docs:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 80

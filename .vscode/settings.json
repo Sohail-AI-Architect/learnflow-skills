@@ -1,0 +1,5 @@
+{
+    "yaml.schemas": {
+        "kubernetes://schema/apps/v1@deployment": "_claude_fs_right:/home/sohailkhan000/hackathon-3-workspace/learnflow-app/k8s/kafka/kafka-deployment.yaml"
+    }
+}
