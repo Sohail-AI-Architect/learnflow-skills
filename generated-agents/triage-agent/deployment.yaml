@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: triage-agent
+  labels:
+    app: triage-agent
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8000
+    targetPort: 8000
+    name: http
+  selector:
+    app: triage-agent
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: triage-agent
+  labels:
+    app: triage-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: triage-agent
+  template:
+    metadata:
+      labels:
+        app: triage-agent
+      annotations:
+        dapr.io/enabled: "true"
+        dapr.io/app-id: "triage-agent"
+        dapr.io/app-port: "8000"
+        dapr.io/log-level: "info"
+    spec:
+      containers:
+      - name: triage-agent
+        image: triage-agent:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8000
+        env:
+        - name: DAPR_HTTP_PORT
+          value: "3500"
+        - name: DAPR_APP_ID
+          value: "triage-agent"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5

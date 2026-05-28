@@ -17,6 +17,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: concepts-agent
+  labels:
+    app: concepts-agent
 spec:
   replicas: 1
   selector:
@@ -26,6 +28,11 @@ spec:
     metadata:
       labels:
         app: concepts-agent
+      annotations:
+        dapr.io/enabled: "true"
+        dapr.io/app-id: "concepts-agent"
+        dapr.io/app-port: "8001"
+        dapr.io/log-level: "info"
     spec:
       containers:
       - name: concepts-agent
@@ -34,6 +41,10 @@ spec:
         ports:
         - containerPort: 8001
         env:
+        - name: DAPR_HTTP_PORT
+          value: "3500"
+        - name: DAPR_APP_ID
+          value: "concepts-agent"
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: "kafka:9092"
         - name: POSTGRES_HOST

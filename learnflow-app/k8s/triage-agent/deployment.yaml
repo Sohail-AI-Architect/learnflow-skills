@@ -17,6 +17,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: triage-agent
+  labels:
+    app: triage-agent
 spec:
   replicas: 1
   selector:
@@ -26,6 +28,11 @@ spec:
     metadata:
       labels:
         app: triage-agent
+      annotations:
+        dapr.io/enabled: "true"
+        dapr.io/app-id: "triage-agent"
+        dapr.io/app-port: "8000"
+        dapr.io/log-level: "info"
     spec:
       containers:
       - name: triage-agent
@@ -34,6 +41,10 @@ spec:
         ports:
         - containerPort: 8000
         env:
+        - name: DAPR_HTTP_PORT
+          value: "3500"
+        - name: DAPR_APP_ID
+          value: "triage-agent"
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: "kafka:9092"
         - name: POSTGRES_HOST
