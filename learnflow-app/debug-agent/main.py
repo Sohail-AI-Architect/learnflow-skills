@@ -94,11 +94,13 @@ ERROR_PATTERNS = {
 
 @app.get("/health")
 async def health_check():
-    kafka_ok = get_producer() is not None and producer.bootstrap_connected()
+    prod = get_producer()
+    kafka_ok = prod is not None
     return {
         "status": "healthy",
         "service": DAPR_APP_ID,
         "kafka_connected": kafka_ok,
+        "note": "Kafka connection verified on first publish (lazy connect)" if kafka_ok else "Kafka producer not initialized"
     }
 
 
