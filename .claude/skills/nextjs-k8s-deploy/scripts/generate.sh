@@ -1,195 +1,383 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Generate a Next.js frontend scaffold with Monaco Editor and Kubernetes manifests.
+# Follows the MCP Code Execution Pattern: concise output, failures return non-zero.
 set -euo pipefail
 
-# Function to print error messages
 error_exit() {
-    echo "✗ Generation failed: $1" >&2
-    exit 1
+  echo "FAIL: Generation failed: $1" >&2
+  exit 1
 }
 
-# Get target directory from argument or use default
-TARGET_DIR="${1:-./nextjs-frontend}"
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  echo "Usage: generate.sh [app-name] [output-dir] [port]"
+  echo "Defaults: nextjs-app ./generated-frontend 3000"
+  exit 0
+fi
 
-# Create project structure
-echo "Creating Next.js frontend structure in $TARGET_DIR..."
-mkdir -p "$TARGET_DIR"/{app,public,k8s}
+APP_NAME="${1:-nextjs-app}"
+OUTPUT_DIR="${2:-./generated-frontend}"
+PORT="${3:-3000}"
 
-# Create package.json
-cat > "$TARGET_DIR/package.json" << 'EOF'
+if [[ ! "$APP_NAME" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]]; then
+  error_exit "app-name must be a lowercase DNS label (letters, digits, hyphens)"
+fi
+if [[ ! "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then
+  error_exit "port must be an integer between 1 and 65535"
+fi
+
+render_template() {
+  local file="$1"
+  local tmp
+  tmp="$(mktemp "${file}.XXXXXX")"
+  sed \
+    -e "s/__APP_NAME__/${APP_NAME}/g" \
+    -e "s/__PORT__/${PORT}/g" \
+    "$file" > "$tmp"
+  mv "$tmp" "$file"
+}
+
+mkdir -p "$OUTPUT_DIR/src/app" "$OUTPUT_DIR/k8s"
+
+cat > "$OUTPUT_DIR/package.json" << 'EOF'
 {
-  "name": "nextjs-frontend",
-  "version": "1.0.0",
+  "name": "__APP_NAME__",
+  "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "next": "14.2.0",
-    "react": "18.3.0",
-    "react-dom": "18.3.0",
-    "@monaco-editor/react": "4.6.0"
+    "@monaco-editor/react": "4.7.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "eslint": "10.17.0",
+    "eslint-config-next": "16.5.3",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
 EOF
 
-# Create main page with Monaco Editor
-cat > "$TARGET_DIR/app/page.tsx" << 'EOF'
-'use client';
+cat > "$OUTPUT_DIR/next.config.js" << 'EOF'
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  output: 'standalone',
+  poweredByHeader: false,
+}
 
-import dynamic from 'next/dynamic';
+module.exports = nextConfig
+EOF
 
-const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
-  ssr: false,
-});
+cat > "$OUTPUT_DIR/eslint.config.mjs" << 'EOF'
+import { defineConfig, globalIgnores } from 'eslint/config'
+import nextVitals from 'eslint-config-next/core-web-vitals'
+import nextTs from 'eslint-config-next/typescript'
 
-export default function Home() {
-  return (
-    <main style={{ height: '100vh', padding: '20px' }}>
-      <h1>Next.js Frontend with Monaco Editor</h1>
-      <div style={{ height: '80vh', border: '1px solid #ccc' }}>
-        <MonacoEditor
-          height="100%"
-          defaultLanguage="javascript"
-          defaultValue="// Start coding here..."
-          theme="vs-dark"
-        />
-      </div>
-    </main>
-  );
+export default defineConfig([
+  ...nextVitals,
+  ...nextTs,
+  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts']),
+])
+EOF
+
+cat > "$OUTPUT_DIR/tsconfig.json" << 'EOF'
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
 }
 EOF
 
-# Create layout
-cat > "$TARGET_DIR/app/layout.tsx" << 'EOF'
-export const metadata = {
+cat > "$OUTPUT_DIR/src/app/globals.css" << 'EOF'
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f8fafc;
+  color: #0f172a;
+}
+EOF
+
+cat > "$OUTPUT_DIR/src/app/layout.tsx" << 'EOF'
+import type { Metadata } from 'next'
+import './globals.css'
+
+export const metadata: Metadata = {
   title: 'Next.js Frontend',
-  description: 'Next.js app with Monaco Editor',
-};
+  description: 'Next.js app with Monaco Editor, generated by nextjs-k8s-deploy',
+}
 
 export default function RootLayout({
   children,
-}: {
-  children: React.ReactNode;
-}) {
+}: Readonly<{
+  children: React.ReactNode
+}>) {
   return (
     <html lang="en">
       <body>{children}</body>
     </html>
-  );
+  )
 }
 EOF
 
-# Create next.config.js
-cat > "$TARGET_DIR/next.config.js" << 'EOF'
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-  output: 'standalone',
-};
+cat > "$OUTPUT_DIR/src/app/page.tsx" << 'EOF'
+'use client'
 
-module.exports = nextConfig;
+import dynamic from 'next/dynamic'
+import { useState } from 'react'
+
+const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false })
+
+export default function Home() {
+  const [code, setCode] = useState('// Start coding here...\nconsole.log("Hello, LearnFlow!");')
+  const [language, setLanguage] = useState('javascript')
+
+  return (
+    <main style={{ minHeight: '100vh', padding: '2rem' }}>
+      <div style={{ maxWidth: '72rem', margin: '0 auto' }}>
+        <h1 style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '1rem' }}>
+          Next.js + Monaco Editor
+        </h1>
+
+        <label htmlFor="language" style={{ display: 'block', marginBottom: '0.5rem' }}>
+          Language
+        </label>
+        <select
+          id="language"
+          value={language}
+          onChange={(event) => setLanguage(event.target.value)}
+          style={{ padding: '0.5rem', marginBottom: '1rem', borderRadius: '0.375rem' }}
+        >
+          <option value="javascript">JavaScript</option>
+          <option value="typescript">TypeScript</option>
+          <option value="python">Python</option>
+          <option value="html">HTML</option>
+          <option value="css">CSS</option>
+        </select>
+
+        <div style={{ border: '1px solid #cbd5e1', borderRadius: '0.5rem', overflow: 'hidden' }}>
+          <MonacoEditor
+            height="600px"
+            language={language}
+            value={code}
+            onChange={(value) => setCode(value ?? '')}
+            theme="vs-dark"
+            options={{
+              minimap: { enabled: true },
+              fontSize: 14,
+              automaticLayout: true,
+              scrollBeyondLastLine: false,
+            }}
+          />
+        </div>
+      </div>
+    </main>
+  )
+}
 EOF
 
-# Create Dockerfile
-cat > "$TARGET_DIR/Dockerfile" << 'EOF'
-FROM node:20-alpine AS builder
+cat > "$OUTPUT_DIR/Dockerfile" << 'EOF'
+FROM node:22.16.0-alpine AS deps
 
 WORKDIR /app
+COPY package.json ./
+RUN npm install --no-audit --no-fund
 
-COPY package*.json ./
-RUN npm ci
+FROM node:22.16.0-alpine AS builder
 
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:22.16.0-alpine AS runner
 
 WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    HOSTNAME=0.0.0.0 \
+    PORT=__PORT__
 
-ENV NODE_ENV=production
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 --ingroup nodejs nextjs
 
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
-EXPOSE 3000
+USER nextjs
+
+EXPOSE __PORT__
 
 CMD ["node", "server.js"]
 EOF
 
-# Create Kubernetes deployment
-cat > "$TARGET_DIR/k8s/deployment.yaml" << 'EOF'
+cat > "$OUTPUT_DIR/k8s/deployment.yaml" << 'EOF'
 apiVersion: v1
 kind: Namespace
 metadata:
   name: frontend
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: __APP_NAME__
+  namespace: frontend
+  labels:
+    app: __APP_NAME__
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: __PORT__
+  selector:
+    app: __APP_NAME__
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: nextjs-frontend
+  name: __APP_NAME__
   namespace: frontend
   labels:
-    app: nextjs-frontend
+    app: __APP_NAME__
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: nextjs-frontend
+      app: __APP_NAME__
   template:
     metadata:
       labels:
-        app: nextjs-frontend
+        app: __APP_NAME__
     spec:
+      securityContext:
+        runAsNonRoot: true
       containers:
-      - name: nextjs
-        image: nextjs-frontend:latest
-        ports:
-        - containerPort: 3000
-        env:
-        - name: NODE_ENV
-          value: "production"
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: nextjs-frontend
-  namespace: frontend
-spec:
-  selector:
-    app: nextjs-frontend
-  ports:
-  - port: 80
-    targetPort: 3000
-  type: ClusterIP
+        - name: __APP_NAME__
+          image: __APP_NAME__:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: __PORT__
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            - name: PORT
+              value: "__PORT__"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          livenessProbe:
+            httpGet:
+              path: /
+              port: __PORT__
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /
+              port: __PORT__
+            initialDelaySeconds: 5
+            periodSeconds: 10
 EOF
 
-# Create README
-cat > "$TARGET_DIR/README.md" << 'EOF'
-# Next.js Frontend with Monaco Editor
+cat > "$OUTPUT_DIR/README.md" << 'EOF'
+# __APP_NAME__
 
-A Next.js application with Monaco Editor integration for Kubernetes deployment.
+Next.js frontend with Monaco Editor, generated by the `nextjs-k8s-deploy` skill.
 
-## Local Development
+## Local development
 
 ```bash
 npm install
 npm run dev
 ```
 
-## Docker Build
+Open http://localhost:__PORT__.
+
+## Quality checks
 
 ```bash
-docker build -t nextjs-frontend:latest .
+npm run lint
+npm run typecheck
+npm run build
 ```
 
-## Kubernetes Deployment
+## Container build
+
+The generated Dockerfile installs dependencies from `package.json`. Commit the
+lockfile you create locally if you want fully reproducible image builds.
+
+```bash
+docker build -t __APP_NAME__:0.1.0 .
+```
+
+## Kubernetes deployment
 
 ```bash
 kubectl apply -f k8s/deployment.yaml
+python ../verify.py
 ```
+
+The Service is a ClusterIP on port 80 in the `frontend` namespace. Use
+`kubectl port-forward -n frontend svc/__APP_NAME__ 3000:80` for local access.
 EOF
 
-echo "✓ Next.js frontend generated"
-exit 0
+for file in "$OUTPUT_DIR/package.json" "$OUTPUT_DIR/Dockerfile" "$OUTPUT_DIR/k8s/deployment.yaml" "$OUTPUT_DIR/README.md"; do
+  render_template "$file"
+done
+
+echo "OK: Next.js frontend generated at $OUTPUT_DIR"

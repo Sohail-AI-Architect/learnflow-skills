@@ -1,37 +1,64 @@
 #!/usr/bin/env python3
+"""Verify a Docusaurus docs deployment (MCP Code Execution Pattern)."""
+
+from __future__ import annotations
+
+import json
+import os
 import subprocess
 import sys
+from typing import Any
 
-def main():
+
+DEFAULT_NAMESPACE = "docs"
+
+
+def count_ready_pods(pods: list[dict[str, Any]]) -> tuple[int, int]:
+    """Return (ready, total) for pods that are Running with all containers ready."""
+    ready = 0
+    for pod in pods:
+        status = pod.get("status") or {}
+        container_statuses = status.get("containerStatuses") or []
+        if (
+            status.get("phase") == "Running"
+            and container_statuses
+            and all(container.get("ready", False) for container in container_statuses)
+        ):
+            ready += 1
+    return ready, len(pods)
+
+
+def main() -> int:
+    namespace = os.getenv("LEARNFLOW_VERIFY_NAMESPACE", DEFAULT_NAMESPACE)
     try:
-        # Run kubectl to get pods in docs namespace
         result = subprocess.run(
-            ['kubectl', 'get', 'pods', '-n', 'docs'],
+            ["kubectl", "get", "pods", "-n", namespace, "-o", "json"],
             capture_output=True,
             text=True,
-            check=True
+            check=True,
         )
+        pods = json.loads(result.stdout).get("items", [])
+        ready, total = count_ready_pods(pods)
 
-        # Parse the output to count running vs total pods
-        lines = result.stdout.strip().split('\n')
-        if len(lines) <= 1:  # Only header or no pods
-            print("✗ Docs deployment failed: 0/0 pods running")
-            return
+        if total > 0 and ready == total:
+            print("OK: Docusaurus docs deployed")
+            return 0
 
-        # Skip header line
-        pod_lines = lines[1:]
-        total_pods = len(pod_lines)
-        running_pods = sum(1 for line in pod_lines if 'Running' in line)
+        print(f"FAIL: Docs deployment failed: {ready}/{total} pods running")
+        return 1
+    except FileNotFoundError:
+        print("FAIL: Verification error: kubectl not found")
+        return 1
+    except subprocess.CalledProcessError as exc:
+        print(f"FAIL: Verification error: kubectl exited with code {exc.returncode}")
+        return 1
+    except (ValueError, TypeError, AttributeError):
+        print("FAIL: Verification error: invalid kubectl JSON output")
+        return 1
+    except Exception as exc:  # noqa: BLE001 - CLI boundary must return a clean failure
+        print(f"FAIL: Verification error: {exc}")
+        return 1
 
-        if running_pods == total_pods and total_pods > 0:
-            print("✓ Docusaurus docs deployed")
-        else:
-            print(f"✗ Docs deployment failed: {running_pods}/{total_pods} pods running")
-
-    except subprocess.CalledProcessError as e:
-        print(f"✗ Docs deployment failed: kubectl command failed with exit code {e.returncode}")
-    except Exception as e:
-        print(f"✗ Docs deployment failed: {str(e)}")
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

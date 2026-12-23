@@ -6,31 +6,46 @@ allowed-tools: Bash, Python
 
 ## When to Use
 
-Use this skill when you need to deploy a Docusaurus documentation site to a Kubernetes cluster.
-This skill is useful for setting up documentation portals for projects, APIs, or internal knowledge bases.
+Use this skill when you need a minimal Docusaurus 3 documentation site packaged
+with nginx and Kubernetes manifests.
 
 ## How to Use
 
-1. Ensure you have `kubectl` configured to connect to your target Kubernetes cluster.
-2. The skill will:
-   - Generate a Docusaurus site structure with sample documentation.
-   - Create a Dockerfile for static site serving with nginx.
-   - Generate Kubernetes deployment and service manifests.
-3. After generation, run the verification script to check the deployment status.
+```bash
+bash .claude/skills/docusaurus-deploy/scripts/generate.sh my-docs ./generated/my-docs
+cd generated/my-docs
+npm install
+npm run build
+python ../../.claude/skills/docusaurus-deploy/scripts/verify.py
+```
+
+Arguments for `generate.sh`:
+
+| Argument | Default | Description |
+|---|---|---|
+| `site-name` | `learnflow-docs` | Lowercase DNS label used for resources and site title |
+| `output-dir` | `./generated-docs` | Directory to create |
 
 ## Scripts
 
-- `scripts/generate.sh`: Scaffolds Docusaurus site with Dockerfile and K8s manifests.
-- `scripts/verify.py`: Verifies the deployment by checking pod status in the `docs` namespace.
+- `scripts/generate.sh`: Writes a Docusaurus 3 site with starter docs, nginx config, Dockerfile, and `k8s/deployment.yaml`.
+- `scripts/verify.py`: Checks pod readiness in the `docs` namespace.
 
 ## Expected Output
 
-The verification script will print a minimal success or failure message:
-- Success: "✓ Docusaurus docs deployed"
-- Failure: "✗ Docs deployment failed: X/Y pods running"
+- Generator success: `OK: Docusaurus site generated at <dir>`
+- Verify success: `OK: Docusaurus docs deployed`
+- Verify failure: `FAIL: Docs deployment failed: X/Y pods running`
+
+Set `LEARNFLOW_VERIFY_NAMESPACE` to override the namespace checked by the
+verifier. All scripts return non-zero on failure and emit ASCII-only output.
 
 ## Notes
 
-- Generated site includes sample documentation structure.
-- Default namespace is `docs`.
-- Served via nginx for optimal static content delivery.
+- The scaffold is generated locally without calling `npx create-docusaurus`, so
+  it is deterministic and does not leave stock blog/tutorial boilerplate behind.
+- The Dockerfile installs from `package.json` without a lockfile. Commit a
+  generated `package-lock.json` and use `npm ci` for reproducible production
+  image builds.
+- The generated Kubernetes Service is ClusterIP on port 80 in the `docs`
+  namespace. Use `kubectl port-forward -n docs svc/<site-name> 8080:80`.

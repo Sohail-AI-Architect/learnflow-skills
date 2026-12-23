@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LearnFlow Platform Docs</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1f2937; background: #f8fafc; }
+        header { background: linear-gradient(135deg, #6366f1, #4f46e5); color: white; padding: 3rem 2rem; text-align: center; }
+        h1 { font-size: 2.5rem; margin-bottom: 0.5rem; }
+        .subtitle { font-size: 1.1rem; opacity: 0.9; }
+        nav { background: white; border-bottom: 1px solid #e5e7eb; padding: 1rem 2rem; position: sticky; top: 0; z-index: 10; }
+        nav a { color: #4f46e5; text-decoration: none; margin-right: 1.5rem; font-weight: 500; }
+        nav a:hover { color: #6366f1; }
+        main { max-width: 860px; margin: 0 auto; padding: 2rem; }
+        h2 { color: #4f46e5; margin: 2rem 0 1rem; font-size: 1.75rem; }
+        h3 { color: #374151; margin: 1.5rem 0 0.75rem; font-size: 1.25rem; }
+        p { margin-bottom: 1rem; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.25rem; }
+        code { background: #eef2ff; color: #4338ca; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.9rem; }
+        pre { background: #1e293b; color: #e2e8f0; padding: 1rem; border-radius: 8px; overflow-x: auto; margin: 1rem 0; }
+        pre code { background: transparent; color: inherit; padding: 0; }
+        .card { background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); padding: 1.5rem; margin: 1rem 0; }
+        .badge { display: inline-block; background: #eef2ff; color: #4f46e5; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.875rem; margin-right: 0.5rem; }
+        footer { text-align: center; padding: 2rem; color: #6b7280; font-size: 0.875rem; }
+        table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+        th, td { padding: 0.75rem; text-align: left; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+        th { background: #f8fafc; font-weight: 600; }
+        @media (max-width: 600px) { header { padding: 2rem 1rem; } h1 { font-size: 1.75rem; } main { padding: 1rem; } }
+    </style>
+</head>
+<body>
+<header>
+    <h1>LearnFlow Platform Docs</h1>
+    <p class="subtitle">AI-assisted learning path example built with the LearnFlow Skills</p>
+</header>
+<nav>
+    <a href="#overview">Overview</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#api">API Reference</a>
+    <a href="#deployment">Deployment</a>
+    <a href="#infrastructure">Infrastructure</a>
+    <a href="#skills">Skills</a>
+</nav>
+<main>
+
+<section id="overview">
+    <h2>Overview</h2>
+    <p>LearnFlow is a small microservices example in <code>examples/learnflow-platform/</code>. A Next.js frontend calls a server-side API route that orchestrates a triage agent and a concepts agent. The other agents expose review and debugging endpoints and publish events to Kafka.</p>
+    <div class="card">
+        <h3>Key Features</h3>
+        <ul>
+            <li><strong>Server-side proxy</strong> - the browser calls <code>/api/learning-path</code>; cluster DNS names stay on the server.</li>
+            <li><strong>AI-style triage</strong> - deterministic keyword analysis extracts concepts and difficulty.</li>
+            <li><strong>Personalized explanations</strong> - the concepts agent returns examples, related topics, and resources.</li>
+            <li><strong>Event-driven</strong> - triage, review, and debug events are published to Kafka topics.</li>
+            <li><strong>Optional persistence</strong> - concept queries are logged to PostgreSQL when a password is configured.</li>
+        </ul>
+    </div>
+</section>
+
+<section id="architecture">
+    <h2>Architecture</h2>
+    <div class="card">
+        <h3>Components</h3>
+        <table>
+            <tr><th>Component</th><th>Description</th><th>Port</th></tr>
+            <tr><td>Frontend</td><td>Next.js App Router UI and <code>/api/learning-path</code> proxy</td><td>3000</td></tr>
+            <tr><td>Triage Agent</td><td>Extracts concepts and difficulty; publishes <code>learning.events</code></td><td>8000</td></tr>
+            <tr><td>Concepts Agent</td><td>Explains concepts and logs queries to PostgreSQL</td><td>8001</td></tr>
+            <tr><td>Code Review Agent</td><td>Heuristic review feedback; publishes <code>code.submissions</code></td><td>8002</td></tr>
+            <tr><td>Debug Agent</td><td>Matches common error patterns; publishes <code>struggle.alerts</code></td><td>8003</td></tr>
+            <tr><td>Kafka</td><td>Single-node KRaft broker</td><td>9092</td></tr>
+            <tr><td>PostgreSQL</td><td>Stores rows in the <code>concept_log</code> table</td><td>5432</td></tr>
+            <tr><td>Docs</td><td>Static documentation served by unprivileged nginx</td><td>8080 (container)</td></tr>
+        </table>
+    </div>
+    <h3>Data Flow</h3>
+    <ol>
+        <li>The browser submits a query and learner ID to <code>POST /api/learning-path</code>.</li>
+        <li>The Next.js route handler calls <code>POST /triage</code> on <code>TRIAGE_AGENT_URL</code>.</li>
+        <li>The triage agent returns concepts, difficulty, and a recommended agent, and publishes an event to <code>learning.events</code>.</li>
+        <li>The route handler calls <code>POST /explain</code> on <code>CONCEPTS_AGENT_URL</code>.</li>
+        <li>The concepts agent logs the query to PostgreSQL when available and returns the explanation.</li>
+        <li>The route handler returns the combined result to the browser.</li>
+    </ol>
+    <p>Kafka is optional at runtime. If the broker is unreachable, the agents still answer requests and skip event publishing.</p>
+</section>
+
+<section id="api">
+    <h2>API Reference</h2>
+
+    <h3>Triage Agent</h3>
+    <div class="card">
+        <p><code>GET /health</code> - Health check and Kafka producer status.</p>
+        <pre>{"status": "healthy", "service": "triage-agent", "kafka_connected": false}</pre>
+
+        <p><code>POST /triage</code> - Triage a learner query.</p>
+        <p><strong>Request:</strong></p>
+        <pre>{
+  "user_query": "How do I learn Python?",
+  "user_id": "user-123"
+}</pre>
+        <p><strong>Response:</strong></p>
+        <pre>{
+  "concepts": ["python"],
+  "difficulty_level": "beginner",
+  "recommended_agent": "concepts-agent"
+}</pre>
+        <p><code>GET /dapr/subscribe</code> - Declares the Dapr subscription for <code>learning.events</code>.</p>
+    </div>
+
+    <h3>Concepts Agent</h3>
+    <div class="card">
+        <p><code>GET /health</code> - Health check and PostgreSQL connection status.</p>
+        <pre>{"status": "healthy", "service": "concepts-agent", "postgres_connected": false}</pre>
+
+        <p><code>POST /explain</code> - Explain the first requested concept.</p>
+        <p><strong>Request:</strong></p>
+        <pre>{
+  "concepts": ["python"],
+  "user_id": "user-123",
+  "difficulty_level": "beginner"
+}</pre>
+        <p><code>POST /learning-path</code> - Return explanations for each requested concept.</p>
+    </div>
+
+    <h3>Code Review Agent</h3>
+    <div class="card">
+        <p><code>POST /review</code> - Accepts <code>user_id</code>, <code>code</code>, <code>language</code>, and <code>problem</code>; returns a heuristic score and suggestions.</p>
+        <p><code>POST /invoke/{target}</code> - Calls another service through the local Dapr sidecar.</p>
+    </div>
+
+    <h3>Debug Agent</h3>
+    <div class="card">
+        <p><code>POST /debug</code> - Accepts <code>user_id</code>, <code>code</code>, <code>error_message</code>, and <code>language</code>; returns a likely root cause and suggested fix.</p>
+        <p><code>POST /invoke/{target}</code> - Calls another service through the local Dapr sidecar.</p>
+    </div>
+
+    <h3>Frontend Proxy</h3>
+    <div class="card">
+        <p><code>POST /api/learning-path</code> - Accepts <code>query</code> and <code>userId</code>; returns <code>triage</code> and <code>concepts</code>.</p>
+        <p>The proxy reads <code>TRIAGE_AGENT_URL</code> and <code>CONCEPTS_AGENT_URL</code> on the server. No agent URL is exposed through <code>NEXT_PUBLIC_*</code> variables.</p>
+    </div>
+</section>
+
+<section id="deployment">
+    <h2>Deployment</h2>
+
+    <h3>Prerequisites</h3>
+    <ul>
+        <li>A Kubernetes cluster with <code>kubectl</code> configured and a default StorageClass</li>
+        <li>Docker for building images</li>
+        <li>Node.js 22+ for local frontend development</li>
+    </ul>
+
+    <h3>Quick Start</h3>
+    <pre># From the repository root, build the images for your cluster
+docker build -t learnflow/triage-agent:0.1.0 examples/learnflow-platform/triage-agent
+docker build -t learnflow/concepts-agent:0.1.0 examples/learnflow-platform/concepts-agent
+docker build -t learnflow/code-review-agent:0.1.0 examples/learnflow-platform/code-review-agent
+docker build -t learnflow/debug-agent:0.1.0 examples/learnflow-platform/debug-agent
+docker build -t learnflow/frontend:0.1.0 examples/learnflow-platform/frontend
+docker build -t learnflow-docs:0.1.0 examples/learnflow-platform/docs
+
+# Create the namespace and the database password Secret
+kubectl apply -f examples/learnflow-platform/k8s/namespace.yaml
+kubectl -n learnflow create secret generic learnflow-secrets \
+  --from-literal=POSTGRES_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+
+# Deploy the platform
+kubectl apply -f examples/learnflow-platform/k8s/
+kubectl apply -f examples/learnflow-platform/docs/deployment.yaml</pre>
+    <p>Use <code>kubectl -n learnflow port-forward svc/frontend 3000:80</code> to open the app and <code>kubectl -n docs port-forward svc/learnflow-docs 8080:80</code> to open these docs.</p>
+</section>
+
+<section id="infrastructure">
+    <h2>Infrastructure</h2>
+    <div class="card">
+        <h3>Kafka</h3>
+        <p>Apache Kafka 4.0 runs in single-node KRaft mode behind the <code>kafka:9092</code> Service in the <code>learnflow</code> namespace. The agents use the topics <code>learning.events</code>, <code>code.submissions</code>, and <code>struggle.alerts</code>.</p>
+        <p><span class="badge">kafka:9092</span><span class="badge">KRaft</span><span class="badge">1Gi PVC</span></p>
+    </div>
+    <div class="card">
+        <h3>PostgreSQL</h3>
+        <p>PostgreSQL 17 runs behind the <code>postgres:5432</code> Service with a 1Gi PVC. The database name and user are <code>learnflow</code>; the password is read from the <code>learnflow-secrets</code> Secret key <code>POSTGRES_PASSWORD</code>. Never commit the password or use a demo default.</p>
+        <p><span class="badge">postgres:5432</span><span class="badge">database: learnflow</span><span class="badge">Secret ref</span></p>
+    </div>
+</section>
+
+<section id="skills">
+    <h2>Skills</h2>
+    <p>The repository ships five skills in <code>.claude/skills/</code>:</p>
+    <table>
+        <tr><th>Skill</th><th>Description</th></tr>
+        <tr><td><code>kafka-k8s-setup</code></td><td>Deploy Kafka on Kubernetes via the Bitnami Helm chart in KRaft mode</td></tr>
+        <tr><td><code>postgres-k8s-setup</code></td><td>Deploy PostgreSQL on Kubernetes via Helm with a required password</td></tr>
+        <tr><td><code>fastapi-dapr-agent</code></td><td>Generate a FastAPI microservice with Dapr sidecar support</td></tr>
+        <tr><td><code>nextjs-k8s-deploy</code></td><td>Generate a Next.js frontend with Monaco Editor and Kubernetes manifests</td></tr>
+        <tr><td><code>docusaurus-deploy</code></td><td>Generate a Docusaurus 3 documentation site with nginx and Kubernetes manifests</td></tr>
+    </table>
+</section>
+
+</main>
+<footer>
+    <p>LearnFlow Platform Docs - static documentation site for the LearnFlow Skills repository</p>
+</footer>
+</body>
+</html>

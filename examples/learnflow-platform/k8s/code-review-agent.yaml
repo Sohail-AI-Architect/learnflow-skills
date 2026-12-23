@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: code-review-agent
+  namespace: learnflow
+  labels:
+    app.kubernetes.io/name: code-review-agent
+    app.kubernetes.io/part-of: learnflow-platform
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8002
+      targetPort: http
+  selector:
+    app.kubernetes.io/name: code-review-agent
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: code-review-agent
+  namespace: learnflow
+  labels:
+    app.kubernetes.io/name: code-review-agent
+    app.kubernetes.io/part-of: learnflow-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: code-review-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: code-review-agent
+        app.kubernetes.io/part-of: learnflow-platform
+      annotations:
+        dapr.io/enabled: "true"
+        dapr.io/app-id: "code-review-agent"
+        dapr.io/app-port: "8002"
+        dapr.io/log-level: "info"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: code-review-agent
+          image: learnflow/code-review-agent:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8002
+          env:
+            - name: DAPR_HTTP_PORT
+              value: "3500"
+            - name: DAPR_APP_ID
+              value: code-review-agent
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: KAFKA_TOPIC
+              value: code.submissions
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10

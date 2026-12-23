@@ -1,48 +1,48 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Deploy PostgreSQL on Kubernetes with the Bitnami Helm chart.
+# Follows the MCP Code Execution Pattern: concise output, failures return non-zero.
 set -euo pipefail
 
-# Function to print error messages
 error_exit() {
-    echo "✗ Deploy failed: $1" >&2
-    exit 1
+  echo "FAIL: Deploy failed: $1" >&2
+  exit 1
 }
 
-# Check if helm is installed
-if ! command -v helm &> /dev/null; then
-    error_exit "helm not found. Please install helm and try again."
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  echo "Usage: POSTGRES_PASSWORD=<strong-password> deploy.sh"
+  echo "Required: POSTGRES_PASSWORD"
+  echo "Optional: POSTGRES_USER (default: learnflow), POSTGRES_DB (default: learnflow),"
+  echo "          POSTGRES_CHART_VERSION (default: 18.12.34)"
+  exit 0
 fi
 
-# Check if kubectl is installed
-if ! command -v kubectl &> /dev/null; then
-    error_exit "kubectl not found. Please install kubectl and try again."
+if [[ -z "${POSTGRES_PASSWORD:-}" ]]; then
+  error_exit "POSTGRES_PASSWORD is required. Export a strong password before running this script."
 fi
 
-# Add Bitnami Helm repo if not already present
-if ! helm repo list | grep -q "bitnami"; then
-    echo "Adding Bitnami Helm repository..."
-    helm repo add bitnami https://charts.bitnami.com/bitnami || error_exit "Failed to add Bitnami Helm repository"
-else
-    echo "Bitnami repository already exists."
+command -v helm >/dev/null 2>&1 || error_exit "helm not found. Please install helm and try again."
+command -v kubectl >/dev/null 2>&1 || error_exit "kubectl not found. Please install kubectl and try again."
+
+NAMESPACE="postgres"
+RELEASE_NAME="postgres"
+CHART_VERSION="${POSTGRES_CHART_VERSION:-18.12.34}"
+POSTGRES_USER="${POSTGRES_USER:-learnflow}"
+POSTGRES_DB="${POSTGRES_DB:-learnflow}"
+
+helm repo add bitnami https://charts.bitnami.com/bitnami >/dev/null 2>&1 || true
+helm repo update >/dev/null 2>&1 || error_exit "Failed to update Helm repositories"
+
+if ! helm upgrade --install "$RELEASE_NAME" bitnami/postgresql \
+  --namespace "$NAMESPACE" \
+  --create-namespace \
+  --version "$CHART_VERSION" \
+  --set-string auth.username="$POSTGRES_USER" \
+  --set-string auth.database="$POSTGRES_DB" \
+  --set-string auth.password="$POSTGRES_PASSWORD" \
+  --set-string auth.postgresPassword="$POSTGRES_PASSWORD" \
+  --wait \
+  --timeout 10m >/dev/null; then
+  error_exit "Failed to deploy PostgreSQL chart"
 fi
 
-# Update Helm repositories
-echo "Updating Helm repositories..."
-helm repo update || error_exit "Failed to update Helm repositories"
-
-# Create postgres namespace if it doesn't exist
-if ! kubectl get namespace postgres &> /dev/null; then
-    echo "Creating namespace 'postgres'..."
-    kubectl create namespace postgres || error_exit "Failed to create namespace 'postgres'"
-else
-    echo "Namespace 'postgres' already exists."
-fi
-
-# Deploy PostgreSQL with default credentials
-echo "Deploying PostgreSQL..."
-helm install postgres bitnami/postgresql \
-  --namespace postgres \
-  --set auth.postgresPassword=postgres123 \
-  --wait || error_exit "Failed to install PostgreSQL chart"
-
-echo "✓ PostgreSQL deployed"
-exit 0
+echo "OK: PostgreSQL deployed successfully"

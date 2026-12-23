@@ -1,49 +1,47 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Deploy Apache Kafka (KRaft mode) on Kubernetes with the Bitnami Helm chart.
+# Follows the MCP Code Execution Pattern: concise output, failures return non-zero.
 set -euo pipefail
 
-# Function to print error messages
 error_exit() {
-    echo "✗ Deploy failed: $1" >&2
-    exit 1
+  echo "FAIL: Deploy failed: $1" >&2
+  exit 1
 }
 
-# Check if helm is installed
-if ! command -v helm &> /dev/null; then
-    error_exit "helm not found. Please install helm and try again."
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  echo "Usage: deploy.sh"
+  echo "Environment overrides: KAFKA_CHART_VERSION (default: 30.0.0), KAFKA_REPLICAS (default: 1)"
+  exit 0
 fi
 
-# Check if kubectl is installed
-if ! command -v kubectl &> /dev/null; then
-    error_exit "kubectl not found. Please install kubectl and try again."
+command -v helm >/dev/null 2>&1 || error_exit "helm not found. Please install helm and try again."
+command -v kubectl >/dev/null 2>&1 || error_exit "kubectl not found. Please install kubectl and try again."
+
+NAMESPACE="kafka"
+RELEASE_NAME="kafka"
+CHART_VERSION="${KAFKA_CHART_VERSION:-30.0.0}"
+REPLICAS="${KAFKA_REPLICAS:-1}"
+
+if [[ ! "$REPLICAS" =~ ^[1-9][0-9]*$ ]]; then
+  error_exit "KAFKA_REPLICAS must be a positive integer"
 fi
 
-# Add Bitnami Helm repo if not already present
-if ! helm repo list | grep -q "bitnami"; then
-    echo "Adding Bitnami Helm repository..."
-    helm repo add bitnami https://charts.bitnami.com/bitnami || error_exit "Failed to add Bitnami Helm repository"
-else
-    echo "Bitnami repository already exists."
+helm repo add bitnami https://charts.bitnami.com/bitnami >/dev/null 2>&1 || true
+helm repo update >/dev/null 2>&1 || error_exit "Failed to update Helm repositories"
+
+if ! helm upgrade --install "$RELEASE_NAME" bitnami/kafka \
+  --namespace "$NAMESPACE" \
+  --create-namespace \
+  --version "$CHART_VERSION" \
+  --set kraft.enabled=true \
+  --set controller.replicaCount="$REPLICAS" \
+  --set broker.replicaCount=0 \
+  --set listeners.client.protocol=PLAINTEXT \
+  --set listeners.controller.protocol=PLAINTEXT \
+  --set listeners.interbroker.protocol=PLAINTEXT \
+  --wait \
+  --timeout 10m >/dev/null; then
+  error_exit "Failed to deploy Kafka chart"
 fi
 
-# Update Helm repositories
-echo "Updating Helm repositories..."
-helm repo update || error_exit "Failed to update Helm repositories"
-
-# Create kafka namespace if it doesn't exist
-if ! kubectl get namespace kafka &> /dev/null; then
-    echo "Creating namespace 'kafka'..."
-    kubectl create namespace kafka || error_exit "Failed to create namespace 'kafka'"
-else
-    echo "Namespace 'kafka' already exists."
-fi
-
-# Deploy Kafka with 1 replica and Zookeeper with 1 replica
-echo "Deploying Kafka with 1 replica and Zookeeper with 1 replica..."
-helm install kafka bitnami/kafka \
-  --namespace kafka \
-  --set replicaCount=1 \
-  --set zookeeper.replicaCount=1 \
-  --wait || error_exit "Failed to install Kafka chart"
-
-echo "✓ Kafka deployed"
-exit 0
+echo "OK: Kafka deployed successfully"

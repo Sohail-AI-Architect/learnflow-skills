@@ -6,31 +6,45 @@ allowed-tools: Bash, Python
 
 ## When to Use
 
-Use this skill when you need to deploy Apache Kafka on a Kubernetes cluster using the Bitnami Helm chart.
-This skill is useful for setting up a Kafka cluster for development, testing, or production environments.
+Use this skill when you need a single-node Apache Kafka (KRaft mode) cluster on
+Kubernetes for development, testing, or a demo environment. It uses the Bitnami
+Kafka Helm chart and does not require ZooKeeper.
 
 ## How to Use
 
-1. Ensure you have `kubectl` and `helm` installed and configured to connect to your target Kubernetes cluster.
-2. The skill will:
-   - Add the Bitnami Helm repository.
-   - Create a namespace called `kafka` (if it doesn't exist).
-   - Install the Kafka chart with 1 replica and Zookeeper with 1 replica.
-3. After deployment, run the verification script to check the status of the pods.
+Prerequisites: `kubectl` and `helm` configured for the target cluster.
+
+```bash
+bash .claude/skills/kafka-k8s-setup/scripts/deploy.sh
+python .claude/skills/kafka-k8s-setup/scripts/verify.py
+```
+
+The deploy script creates the `kafka` namespace, installs or upgrades the
+`kafka` release, and waits for the rollout. Service DNS inside the cluster is
+`kafka.kafka.svc.cluster.local:9092`; the in-cluster short name is `kafka:9092`.
+
+Optional environment variables:
+
+- `KAFKA_CHART_VERSION` (default `30.0.0`)
+- `KAFKA_REPLICAS` (default `1`)
+- `LEARNFLOW_VERIFY_NAMESPACE` (default `kafka`)
 
 ## Scripts
 
-- `scripts/deploy.sh`: Deploys Kafka and Zookeeper using Helm.
-- `scripts/verify.py`: Verifies the deployment by checking the status of the pods in the `kafka` namespace.
+- `scripts/deploy.sh`: Installs or upgrades Bitnami Kafka in KRaft mode.
+- `scripts/verify.py`: Checks that every pod in the namespace is Running and ready.
 
 ## Expected Output
 
-The verification script will print a minimal success or failure message to save context tokens:
-- Success: "✓ Kafka deployed successfully"
-- Failure: "✗ Deployment failed: X/Y pods running" (where X is the number of running pods and Y is the total number of pods)
+- Success: `OK: Kafka deployed successfully`
+- Failure: `FAIL: Deployment failed: X/Y pods running`
+- Missing tooling or invalid cluster output: `FAIL: Verification error: ...`
+
+Both scripts return a non-zero exit code on failure. Output is ASCII-only so it
+is safe in Windows terminals and CI logs.
 
 ## Notes
 
-- This skill assumes a Kubernetes cluster is already running and accessible via `kubectl`.
-- The Helm chart used is the Bitnami Kafka chart, which is a production-ready chart.
-- The deployment uses 1 replica for both Kafka and Zookeeper for simplicity. Adjust the values in the Helm install command for production use.
+- The deployment is a single controller-eligible replica with plaintext
+  listeners for local/demo use. See `REFERENCE.md` before exposing it to
+  untrusted networks or using it in production.

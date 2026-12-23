@@ -1,99 +1,83 @@
 # Kafka Helm Chart Reference (Bitnami)
 
-## Overview
-
-The Bitnami Kafka Helm chart provides an easy and configurable way to deploy Apache Kafka and its dependencies (like ZooKeeper) on a Kubernetes cluster.
+This skill pins the Bitnami Kafka chart to `30.0.0` by default. The chart runs
+Apache Kafka in KRaft mode, so no separate ZooKeeper release is required.
 
 ## Chart Repository
 
 - Repository: `https://charts.bitnami.com/bitnami`
-- Chart Name: `kafka`
-- To add the repo: `helm repo add bitnami https://charts.bitnami.com/bitnami`
+- Chart: `bitnami/kafka`
+- Default chart version: `30.0.0`
+- To add the repo manually: `helm repo add bitnami https://charts.bitnami.com/bitnami`
 
-## Key Configuration Parameters
+## Values Used by the Skill
 
-### Kafka Settings
-- `replicaCount`: Number of Kafka broker replicas (default: 3)
-- `kafka.advertisedListeners`: Listeners for client connections
-- `kafka.configurationOverrides`: Additional Kafka broker configuration properties (e.g., `log.retention.hours`, `message.max.bytes`)
-- `kafka.persistence.enabled`: Enable persistence for Kafka data using PVCs (default: true)
-- `kafka.persistence.size`: Size of the persistent volume (default: 1Gi)
-- `kafka.resources`: CPU/Memory resource requests and limits
+- `kraft.enabled=true`: Enables KRaft metadata quorum mode.
+- `controller.replicaCount=1`: One controller-eligible node for a lightweight demo.
+- `broker.replicaCount=0`: The controller-eligible node also serves as a broker.
+- `listeners.client.protocol=PLAINTEXT`: Plaintext client listener on port 9092.
+- `listeners.controller.protocol=PLAINTEXT`: Plaintext controller listener.
+- `listeners.interbroker.protocol=PLAINTEXT`: Plaintext inter-broker listener.
 
-### ZooKeeper Settings
-- `zookeeper.replicaCount`: Number of ZooKeeper replicas (default: 3)
-- `zookeeper.persistence.enabled`: Enable persistence for ZooKeeper data (default: true)
-- `zookeeper.persistence.size`: Size of the persistent volume (default: 1Gi)
-- `zookeeper.resources`: CPU/Memory resource requests and limits
+For production clusters, use at least three controller-eligible nodes, enable
+TLS/SASL authentication, isolate the controller listener on a private network,
+and configure persistent storage and backups according to your retention needs.
 
-### Networking
-- `service.type`: Type of Kubernetes service (ClusterIP, LoadBalancer, NodePort) (default: ClusterIP)
-- `service.ports.client`: Port for client connections (default: 9092)
-- `service.ports.external`: Port for external connections (if applicable)
+## Useful Chart Parameters
 
-### Security
-- `auth.enabled`: Enable authentication (SASL/SSL) (default: false)
-- `tls.enabled`: Enable TLS encryption (default: false)
+| Parameter | Purpose |
+|---|---|
+| `controller.replicaCount` | Number of controller-eligible Kafka nodes |
+| `broker.replicaCount` | Number of broker-only nodes; `0` uses combined nodes |
+| `listeners.client.protocol` | Client listener protocol (`PLAINTEXT`, `SASL_SSL`, `SSL`, ...) |
+| `controller.persistence.enabled` | Persistent storage for controller/broker data |
+| `controller.persistence.size` | PVC size for each controller-eligible node |
+| `service.type` | Kubernetes Service type (default `ClusterIP`) |
+| `service.ports.client` | Client Service port (default `9092`) |
+| `metrics.enabled` | Prometheus metrics endpoint |
 
-### Metrics
-- `metrics.enabled`: Enable Prometheus metrics (default: false)
-- `metrics.serviceMonitor.enabled`: Create a ServiceMonitor for Prometheus Operator (default: false)
+## Example Install and Upgrade
 
-## Example Values
+The deploy script runs the equivalent of:
 
-For a minimal development setup (as used in this skill):
-```yaml
-replicaCount: 1
-zookeeper.replicaCount: 1
-persistence.enabled: true  # or false for ephemeral (not recommended for production)
-```
-
-## Usage
-
-To install with custom values:
 ```bash
-helm install my-kafka bitnami/kafka \
+helm repo add bitnami https://charts.bitnami.com/bitnami
+helm upgrade --install kafka bitnami/kafka \
   --namespace kafka \
   --create-namespace \
-  --set replicaCount=1 \
-  --set zookeeper.replicaCount=1
-```
-
-To upgrade:
-```bash
-helm upgrade my-kafka bitnami/kafka \
-  --namespace kafka \
-  --set replicaCount=3 \
-  --set zookeeper.replicaCount=3
+  --version 30.0.0 \
+  --set kraft.enabled=true \
+  --set controller.replicaCount=1 \
+  --set broker.replicaCount=0 \
+  --set listeners.client.protocol=PLAINTEXT \
+  --set listeners.controller.protocol=PLAINTEXT \
+  --set listeners.interbroker.protocol=PLAINTEXT \
+  --wait \
+  --timeout 10m
 ```
 
 ## Verification
 
-After installation, check the status of the pods:
 ```bash
 kubectl get pods -n kafka
+python .claude/skills/kafka-k8s-setup/scripts/verify.py
 ```
 
-You should see both Kafka and ZooKeeper pods in the `Running` state.
+Inside the cluster, clients connect to `kafka.kafka.svc.cluster.local:9092`.
+The chart's Service name is `kafka` when the release name is `kafka`.
 
-To test connectivity, you can use the Kafka client container provided by the chart:
+## Manual Smoke Test
+
 ```bash
-kubectl run kafka-client --restart='Never' --image docker.io/bitnami/kafka:3.4 --namespace kafka --command -- sleep infinity
-kubectl exec -it kafka-client -n kafka -- bash
-# Inside the container:
-kafka-console-producer.sh --broker-list kafka-kafka.kafka.svc.cluster.local:9092 --topic test
-kafka-console-consumer.sh --broker-list kafka-kafka.kafka.svc.cluster.local:9092 --topic test --from-beginning
+kubectl run kafka-client --rm -it --restart=Never \
+  --image=apache/kafka:3.8.0 --namespace kafka -- bash
+
+# From inside the client pod:
+/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
 ```
 
-## Persistence
+## References
 
-By default, the chart uses persistent volumes for both Kafka and ZooKeeper data. To disable persistence (for testing only), set:
-```yaml
-persistence.enabled: false
-```
-
-## Resources
-
-- Chart Repository: https://github.com/bitnami/charts/tree/master/bitnami/kafka
-- Documentation: https://artifacthub.io/packages/helm/bitnami/kafka
-- Apache Kafka Documentation: https://kafka.apache.org/documentation/
+- Chart source: https://github.com/bitnami/charts/tree/main/bitnami/kafka
+- Artifact Hub: https://artifacthub.io/packages/helm/bitnami/kafka
+- Apache Kafka documentation: https://kafka.apache.org/documentation/

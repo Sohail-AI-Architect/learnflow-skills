@@ -1,0 +1,6 @@
+-r examples/learnflow-platform/triage-agent/requirements.txt
+-r examples/learnflow-platform/concepts-agent/requirements.txt
+-r examples/learnflow-platform/code-review-agent/requirements.txt
+-r examples/learnflow-platform/debug-agent/requirements.txt
+pytest==9.2.0
+PyYAML==6.0.5

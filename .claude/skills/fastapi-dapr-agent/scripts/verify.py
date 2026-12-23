@@ -1,28 +1,39 @@
 #!/usr/bin/env python3
+"""Verify FastAPI Dapr agent generation (MCP Code Execution Pattern)."""
+
+from __future__ import annotations
+
 import os
 import sys
 
-def main():
-    target_dir = sys.argv[1] if len(sys.argv) > 1 else "./fastapi-dapr-agent"
 
-    required_files = [
-        "app/main.py",
-        "requirements.txt",
-        "Dockerfile",
-        "k8s/deployment.yaml",
-        "README.md"
+REQUIRED_FILES = [
+    "main.py",
+    "requirements.txt",
+    "Dockerfile",
+    "deployment.yaml",
+    "README.md",
+]
+
+
+def main() -> int:
+    target_dir = sys.argv[1] if len(sys.argv) > 1 else "./generated-agent"
+    missing = [
+        file_name
+        for file_name in REQUIRED_FILES
+        if not os.path.isfile(os.path.join(target_dir, file_name))
     ]
 
-    missing_files = []
-    for file_path in required_files:
-        full_path = os.path.join(target_dir, file_path)
-        if not os.path.exists(full_path):
-            missing_files.append(file_path)
+    if missing:
+        print(
+            f"FAIL: Generation failed: missing {len(missing)} files: "
+            f"{', '.join(missing)}"
+        )
+        return 1
 
-    if not missing_files:
-        print("✓ FastAPI Dapr agent generated successfully")
-    else:
-        print(f"✗ Generation failed: missing {len(missing_files)} files ({', '.join(missing_files)})")
+    print("OK: FastAPI Dapr agent generated successfully")
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
