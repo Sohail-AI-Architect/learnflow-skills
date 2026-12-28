@@ -14,6 +14,12 @@ The repository also ships a working reference platform in
 uses all five skills: a Next.js frontend with a server-side API proxy, four
 FastAPI agents, Kafka, PostgreSQL, and static documentation.
 
+## What to try
+
+Start with the skill index and inspect a reference example before trying a deployment. Local checks cover the repository without requiring a live cluster.
+
+[Inspect CI runs](https://github.com/Sohail-AI-Architect/learnflow-skills/actions)
+
 ## Available skills
 
 | Skill | What it does | Scripts |
